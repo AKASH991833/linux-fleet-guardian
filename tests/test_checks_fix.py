@@ -138,3 +138,34 @@ class SandboxFixTests(SandboxCase):
         kinds = [e["kind"] for e in self.store.read_jsonl("events.jsonl")]
         self.assertIn("drift", kinds)
         self.assertEqual(kinds.count("scan"), 2)
+
+
+class NewChecksTests(SandboxCase):
+    def status(self, cid, out):
+        chk = REG.get(cid)
+        return run_check(FakeTransport({chk.probe[:30]: out}), chk)["status"]
+
+    def test_firewall_audit_updates_evaluators(self):
+        self.assertEqual(self.status("FW-001", "active\n"), C.PASS)
+        self.assertEqual(self.status("FW-001", "inactive\n"), C.FAIL)
+        self.assertEqual(self.status("FW-001", C.NA), C.SKIP)
+        self.assertEqual(self.status("AUD-001", "active\n"), C.PASS)
+        self.assertEqual(self.status("AUD-001", "inactive\n"), C.FAIL)
+        self.assertEqual(self.status("PKG-001", "enabled\n"), C.PASS)
+        self.assertEqual(self.status("PKG-001", "disabled\n"), C.FAIL)
+        self.assertEqual(self.status("PKG-001", C.NA), C.SKIP)
+
+    def test_range_evaluator(self):
+        ev = C.ev_int_range(1, 300)
+        self.assertEqual(ev("300")[0], C.PASS)
+        self.assertEqual(ev("0")[0], C.FAIL)
+        self.assertEqual(ev("900")[0], C.FAIL)
+        self.assertEqual(ev("")[0], C.FAIL)
+
+    def test_new_ssh_checks_fix_and_pass(self):
+        self.write("etc/ssh/sshd_config", "Port 22\nLoginGraceTime 120\n", 0o600)
+        for cid in ("SSH-006", "SSH-007"):
+            self.assertEqual(scan.scan_host(self.host, REG.select(ids=[cid]))["results"][0]["status"], C.FAIL)
+            res = remediate.apply_fix(self.host, REG.get(cid), self.store)
+            self.assertEqual(res["outcome"], "fixed", res)
+            self.assertEqual(scan.scan_host(self.host, REG.select(ids=[cid]))["results"][0]["status"], C.PASS)

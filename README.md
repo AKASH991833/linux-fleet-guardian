@@ -18,7 +18,11 @@ Pure Python standard library. Runs on Python 3.6 or newer (RHEL 8 and up, Ubuntu
 
 ![Web panel](docs/screenshots/panel.png)
 
-*The screenshot is made from synthetic demo hosts (`examples/make_demo.py`), not from real servers.*
+*The web panel screenshot is made from synthetic demo hosts (`examples/make_demo.py`), not from real servers. The terminal screenshot below is a real run (raw text: [docs/screenshots/real-run.txt](docs/screenshots/real-run.txt)).*
+
+![Real run: scan, fix, scan](docs/screenshots/real-run.png)
+
+*Real run on a sandbox root directory: three failing SSH checks, fixes applied with snapshots, rescan at 100%, journal entries ready for rollback.*
 
 ## Quick start
 
@@ -84,7 +88,7 @@ CI (GitHub Actions) runs on every push. Results are in the Actions tab; the tabl
 
 | Claim | Evidence |
 |---|---|
-| Unit tests pass (Python 3.8 and 3.12) | `unit` job. 46 tests. |
+| Unit tests pass (Python 3.8 and 3.12) | `unit` job. 49 tests. |
 | Works on Python 3.6 (RHEL 8) | `distros` job on `rockylinux:8`. |
 | Runs on Ubuntu 22.04/24.04, Debian 12/13, Rocky 8/9, Alma 9, CentOS Stream 9, Fedora, UBI 9 | `distros` job: unit tests, a live scan with no ERROR results, backup restore-test, DR drill. |
 | Fixes really work and roll back | Same job: on each real container, `fix --apply` edits the real `/etc/ssh/sshd_config`, the real `sshd -t` accepts it, rollback is byte-identical (sha256 comparison). |
@@ -98,7 +102,7 @@ What is **not** claimed:
 - No benchmark certification. "CIS-style" means the rules follow CIS Benchmark topics. Check IDs here are Guardian's own. It is not CIS-CAT and does not quote benchmark numbering.
 - Fleet scale was not load-tested. It scans hosts in parallel threads (default 8); it was exercised with a few hosts.
 - The sysctl fixes could not be applied inside CI containers (kernel parameters are read-only there), so those fixes are covered by unit tests of the logic and by the verify-then-roll-back path, not by a real kernel change.
-- No firewall, audit-daemon, or package-update checks yet.
+- The firewall (FW-001), audit daemon (AUD-001) and automatic-updates (PKG-001) checks report only. They have no auto-fix, because enabling a firewall remotely can lock you out. Their logic is covered by unit tests with canned probe output; the probes themselves run on real hosts in the `distros` job and report SKIP where the tool is absent (containers).
 - Not tested on non-systemd init systems or on non-Linux hosts.
 - The web panel has no login screen; use the bearer token and a TLS reverse proxy if you expose it.
 

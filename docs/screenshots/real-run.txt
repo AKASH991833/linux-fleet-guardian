@@ -1,0 +1,21 @@
+$ fleetguard scan -i inventory.ini --check SSH-001,SSH-003,SSH-006
+web-01: score 0.0% (0 pass, 3 fail, 0 skip, 0 error)
+  [FAIL] SSH-001  high   SSH root login is disabled -- yes
+  [FAIL] SSH-003  low    SSH X11 forwarding is disabled -- yes
+  [FAIL] SSH-006  low    SSH LoginGraceTime is 60 seconds or less -- 120
+
+$ fleetguard fix -i inventory.ini --check SSH-001,SSH-003,SSH-006 --apply
+FIX  SSH-001: Set 'PermitRootLogin no' in /etc/ssh/sshd_config, validate with sshd -t
+FIX  SSH-003: Set 'X11Forwarding no' in /etc/ssh/sshd_config, validate with sshd -t
+FIX  SSH-006: Set 'LoginGraceTime 60' in /etc/ssh/sshd_config, validate with sshd -t
+  -> SSH-001 fixed 2026-12-04T065151Z-b696e1
+  -> SSH-003 fixed 2026-12-04T065151Z-936d3e
+  -> SSH-006 fixed 2026-12-04T065151Z-302908
+
+$ fleetguard scan -i inventory.ini --check SSH-001,SSH-003,SSH-006
+web-01: score 100.0% (3 pass, 0 fail, 0 skip, 0 error)
+
+$ fleetguard rollback --list
+2026-12-04T065151Z-302908  web-01           SSH-006  applied          Set 'LoginGraceTime 60' in /etc/ssh/sshd_config, validate with sshd -t
+2026-12-04T065151Z-936d3e  web-01           SSH-003  applied          Set 'X11Forwarding no' in /etc/ssh/sshd_config, validate with sshd -t
+2026-12-04T065151Z-b696e1  web-01           SSH-001  applied          Set 'PermitRootLogin no' in /etc/ssh/sshd_config, validate with sshd -t

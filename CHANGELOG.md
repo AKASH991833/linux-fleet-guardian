@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 - 2026-12-04
+
+- 5 new checks (29 total): SSH-006 LoginGraceTime, SSH-007 ClientAliveInterval (both auto-fixable), FW-001 host firewall active, AUD-001 auditd active, PKG-001 automatic security updates.
+- New `ev_int_range` evaluator; 3 new unit tests (49 total).
+- Real terminal run (scan, fix, rescan, journal) added to the docs, with raw text.
+
 ## 0.1.0 - 2026-10-23
 
 First release.

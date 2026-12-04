@@ -1,5 +1,5 @@
 Name:           fleetguard
-Version:        %{?fg_version}%{!?fg_version:0.1.0}
+Version:        %{?fg_version}%{!?fg_version:0.2.0}
 Release:        1%{?dist}
 Summary:        Audit, fix, back up and watch Linux fleets
 License:        MIT

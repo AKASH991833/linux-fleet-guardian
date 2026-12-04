@@ -9,11 +9,13 @@ it is not a certified CIS-CAT result and does not quote benchmark numbering.
 | ACC-002 | high | User Accounts and Environment | Only root has UID 0 | no |
 | ACC-003 | medium | User Accounts and Environment | No duplicate UIDs | no |
 | ACC-004 | medium | User Accounts and Environment | Password maximum age is 365 days or less | yes |
+| AUD-001 | medium | Logging and Auditing | The audit daemon (auditd) is active | no |
 | FS-001 | medium | File Permissions | /etc/passwd is 644 owned by root | yes |
 | FS-002 | high | File Permissions | /etc/shadow is not readable by others | yes |
 | FS-003 | medium | File Permissions | /etc/group is 644 owned by root | yes |
 | FS-004 | high | File Permissions | /etc/gshadow is not readable by others | yes |
 | FS-005 | medium | File Permissions | sshd_config is 600 owned by root | yes |
+| FW-001 | high | Host Based Firewall | A host firewall is active (firewalld, ufw or nftables rules) | no |
 | KRN-001 | medium | Kernel Parameters | Address space layout randomization is full | yes |
 | KRN-002 | low | Kernel Parameters | Core dumps of setuid programs are restricted | yes |
 | LOG-001 | medium | Logging and Auditing | A system logging service is active | no |
@@ -22,10 +24,13 @@ it is not a certified CIS-CAT result and does not quote benchmark numbering.
 | NET-003 | medium | Network Configuration | ICMP redirects are not accepted | yes |
 | NET-004 | low | Network Configuration | Packet redirect sending is disabled | yes |
 | NET-005 | medium | Network Configuration | Source route packets are not accepted | yes |
+| PKG-001 | medium | Software Updates | Automatic security updates are configured | no |
 | SSH-001 | high | SSH Server Configuration | SSH root login is disabled | yes |
 | SSH-002 | high | SSH Server Configuration | SSH rejects empty passwords | yes |
 | SSH-003 | low | SSH Server Configuration | SSH X11 forwarding is disabled | yes |
 | SSH-004 | medium | SSH Server Configuration | SSH password authentication is disabled (key-only) | yes (needs --allow-risky) |
 | SSH-005 | medium | SSH Server Configuration | SSH MaxAuthTries is 4 or less | yes |
+| SSH-006 | low | SSH Server Configuration | SSH LoginGraceTime is 60 seconds or less | yes |
+| SSH-007 | low | SSH Server Configuration | SSH idle sessions are dropped (ClientAliveInterval 1-300) | yes |
 | SVC-001 | high | Services | Nothing listens on telnet (23) | no |
 | SVC-002 | medium | Services | Nothing listens on plain FTP (21) | no |

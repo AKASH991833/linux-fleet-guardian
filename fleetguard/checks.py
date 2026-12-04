@@ -105,6 +105,17 @@ def ev_int_min(limit):
     return ev
 
 
+def ev_int_range(low, high):
+    def ev(out):
+        v = out.strip()
+        if _is_na(out):
+            return SKIP, "not applicable on this host"
+        if not re.match(r"^-?\d+$", v):
+            return FAIL, v or "not set"
+        return (PASS if low <= int(v) <= high else FAIL), v
+    return ev
+
+
 def ev_empty_is_pass(what):
     """Probe lists offenders; empty output is compliant."""
     def ev(out):
@@ -273,6 +284,42 @@ def _builtin():
                   "systemctl is-active rsyslog 2>/dev/null | grep -qx active && echo active "
                   "|| systemctl is-active systemd-journald 2>/dev/null || echo inactive" % NA,
                   ev_active, tags=("logging",)))
+
+    reg.add(Check("SSH-006", "SSH LoginGraceTime is 60 seconds or less", "low", ssh,
+                  sshd_value_probe("LoginGraceTime"), ev_int_max(60),
+                  fix=sshd_fix("LoginGraceTime", 60), tags=("ssh",)))
+    reg.add(Check("SSH-007", "SSH idle sessions are dropped (ClientAliveInterval 1-300)", "low", ssh,
+                  sshd_value_probe("ClientAliveInterval"), ev_int_range(1, 300),
+                  fix=sshd_fix("ClientAliveInterval", 300), tags=("ssh",)))
+
+    fw = "Host Based Firewall"
+    reg.add(Check("FW-001", "A host firewall is active (firewalld, ufw or nftables rules)", "high", fw,
+                  "if command -v systemctl >/dev/null 2>&1 && systemctl is-active firewalld 2>/dev/null "
+                  "| grep -qx active; then echo active; "
+                  "elif command -v ufw >/dev/null 2>&1; then "
+                  "ufw status 2>/dev/null | grep -qi '^Status: active' && echo active || echo inactive; "
+                  "elif command -v nft >/dev/null 2>&1; then "
+                  "[ \"$(nft list ruleset 2>/dev/null | grep -c ' hook ')\" -gt 0 ] && echo active || echo inactive; "
+                  "else echo %s; fi" % NA,
+                  ev_active, tags=("firewall", "network")))
+
+    aud = "Logging and Auditing"
+    reg.add(Check("AUD-001", "The audit daemon (auditd) is active", "medium", aud,
+                  "command -v systemctl >/dev/null 2>&1 || { echo %s; exit 0; }; "
+                  "systemctl is-active auditd 2>/dev/null || echo inactive" % NA,
+                  ev_active, tags=("logging", "audit")))
+
+    pkg = "Software Updates"
+    reg.add(Check("PKG-001", "Automatic security updates are configured", "medium", pkg,
+                  "if [ -e \"$FG_ROOT/etc/apt/apt.conf.d/20auto-upgrades\" ]; then "
+                  "grep -Eq 'Unattended-Upgrade[[:space:]]+\"1\"' \"$FG_ROOT/etc/apt/apt.conf.d/20auto-upgrades\" "
+                  "&& echo enabled || echo disabled; "
+                  "elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then "
+                  "systemctl is-enabled dnf-automatic.timer dnf-automatic-install.timer 2>/dev/null "
+                  "| grep -qx enabled && echo enabled || echo disabled; "
+                  "else echo %s; fi" % NA,
+                  ev_equals("enabled"), tags=("packages",)))
+
     return reg
 
 
