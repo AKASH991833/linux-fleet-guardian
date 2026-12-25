@@ -28,3 +28,49 @@ tests:
       - eval_time: 30m
         alertname: FleetGuardianComplianceLow
         exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'fleetguard_pulse_state{host="web",check="disk",target="/var"}'
+        values: '0 2 2 0'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: InfraPulseCritical
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: InfraPulseCritical
+        exp_alerts:
+          - exp_labels: {severity: critical, host: web, check: disk, target: /var}
+            exp_annotations:
+              summary: "web critical disk /var"
+      - eval_time: 3m
+        alertname: InfraPulseCritical
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'fleetguard_pulse_value{check="disk",host="app",target="/"}'
+        values: '72+0.1x160'
+      - series: 'fleetguard_pulse_value{check="disk",host="stable",target="/"}'
+        values: '78x160'
+      - series: 'fleetguard_pulse_state{host="app",check="disk",target="/"}'
+        values: '2x15 0'
+    alert_rule_test:
+      - eval_time: 120m
+        alertname: InfraPulseDiskForecast
+        exp_alerts: []
+      - eval_time: 140m
+        alertname: InfraPulseDiskForecast
+        exp_alerts:
+          - exp_labels: {severity: warning, check: disk, host: app, target: /}
+            exp_annotations:
+              summary: "Disk / on app may fill within 24h"
+      - eval_time: 14m
+        alertname: InfraPulseEscalation
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: InfraPulseEscalation
+        exp_alerts:
+          - exp_labels: {severity: page, host: app, check: disk, target: /}
+      - eval_time: 16m
+        alertname: InfraPulseEscalation
+        exp_alerts: []

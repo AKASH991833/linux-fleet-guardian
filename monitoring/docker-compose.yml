@@ -14,24 +14,36 @@ services:
       PYTHONPATH: /app
       PYTHONDONTWRITEBYTECODE: "1"
     command: ["python", "-m", "fleetguard", "serve", "--bind", "0.0.0.0", "--port", "9877",
-              "--token", "demo-token", "--scan-interval", "30"]
+              "--token", "demo-token", "--scan-interval", "30", "--pulse-interval", "15"]
     ports: ["127.0.0.1:9877:9877"]
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    ports: ["127.0.0.1:9093:9093"]
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alerts:/alertmanager
   prometheus:
     image: prom/prometheus:v2.55.1
     volumes:
+      - history:/prometheus
+      - ./targets:/etc/prometheus/targets:ro
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./fleetguard-alerts.yml:/etc/prometheus/fleetguard-alerts.yml:ro
     ports: ["127.0.0.1:9090:9090"]
-    depends_on: [fleetguard]
+    depends_on: [fleetguard, alertmanager]
   grafana:
     image: grafana/grafana:11.3.0
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
     volumes:
+      - charts:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports: ["127.0.0.1:3000:3000"]
     depends_on: [prometheus]
 volumes:
   guardian-state: {}
+  alerts: {}
+  history: {}
+  charts: {}

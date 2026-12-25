@@ -1,44 +1,33 @@
-# Operations guide
+# InfraPulse operations
 
-## Daily rhythm that works for a small fleet
+## Lightweight Linux host
 
-| Frequency | Command | Why |
-|---|---|---|
-| Hourly | `fleetguard scan -i inv.ini --drift --fail-on high` | Catch regressions fast. Exit 2 or 3 can page you. |
-| Every 5 minutes | `fleetguard perf check -i inv.ini` | Builds the baseline and flags spikes. |
-| Daily | `fleetguard backup restore-test --dest /backup --rpo 90000 --rto 600` | A backup you never restore is a hope. |
-| Monthly | `fleetguard drill --source /srv/app --report drill-$(date +%F).md` | Measured RTO for your runbook. |
-| On demand | `fleetguard timeline --hours 6 --auth-log /var/log/auth.log` | Incident write-up. |
+Run `python3 -m fleetguard serve --pulse-interval 15` on loopback. See [inventory settings](INFRAPULSE.md). Set pulse_group per host to label the local dashboard. Rates require two consecutive RX/TX counter readings. Counter resets, missed probes and expired baselines suppress the rate. Joint alarms suggest diagnostic steps, not proven causes.
 
-Example crontab:
+Open /availability or /availability.csv for the latest 120 readings per service and collector. At 15 seconds this covers roughly 30 minutes. A failed connection records collector down and services unknown. Up % excludes unknowns and periods when polling stopped. Review sample counts and stale markers before interpreting the result. These are observations, not contractual SLA measurements.
 
-```
-0 * * * *    fleetguard scan -i /etc/fleetguard/inventory.ini --drift --fail-on high || mail -s "Guardian: regression" ops@example.com < /dev/null
-*/5 * * * *  fleetguard perf check -i /etc/fleetguard/inventory.ini
-```
+## Separate API tokens
 
-## First rollout on a real host
+Generate a new private file outside the checkout on the serving host, once per deployment.
 
-1. `fleetguard scan` and read it. Nothing changes.
-2. `fleetguard fix` (dry run). Read every line.
-3. Keep a second SSH session open, then `fleetguard fix --apply --check SSH-001`.
-4. Only then widen. `SSH-004` (key-only login) needs `--allow-risky`; confirm your key works first.
-5. `fleetguard scan --save-baseline` to lock in the good state.
+    python3 - <<'PY'
+    import os, json, secrets
+    with os.fdopen(os.open("roles.json", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as f:
+        json.dump({k: secrets.token_hex(32) for k in ("operator","viewer","scraper")}, f)
+    PY
+    python3 -m fleetguard serve --pulse-interval 15 --access-file roles.json
 
-## Remote hosts
+Use Authorization with Bearer and the corresponding token through a trusted client or TLS proxy. Never commit this file. Restart to rotate. Do not combine with FLEETGUARD_TOKEN or --token. Operator has all read-only HTTP routes, viewer gets availability HTML and CSV, scraper gets metrics. All have healthz. This does not govern CLI or Grafana accounts.
 
-Use a dedicated account with an SSH key. For root-only files set `sudo = true` and allow only what Guardian needs:
+## Optional monitoring stack
 
-```
-guardian ALL=(root) NOPASSWD: /bin/sh -c *
-```
+On a separate Docker host with sufficient storage run `docker compose -f monitoring/docker-compose.yml up -d --build`. The demo monitors its container. It uses public demo credentials and anonymous local Grafana viewing. Keep it isolated. Replace credentials, disable anonymous access and protect all endpoints before shared use. Named volumes persist across ordinary restarts. Set retention and disk budgets before long runs.
 
-That rule is broad: it lets the account run any command as root. If that is too much, leave `sudo` off; checks that need root report SKIP rather than guessing.
+* Grafana on localhost port 3000 includes eight new panels. Empty exporter panels are expected until [targets](../monitoring/targets/README.md) are configured. The 24h view weights available Prometheus scrapes, not individual polls.
+* Prometheus on port 9090 evaluates a linear disk projection from up to six hours of samples. A warning needs at least 120 samples, current usage above 70%, a projection of 100% or more within a day and ten minutes of sustained risk. Sudden cleanups or bursts can change the result.
+* Alertmanager on port 9093 groups alerts. To silence planned work, select New Silence, match the exact host and alert name, set an expiry and check the preview. Continuous critical pulse states escalate after 15 minutes. Both default receivers are intentionally local with no outgoing delivery.
+* To opt into external delivery, copy monitoring/notify.example.yml outside Git. Replace addresses, chat ID and SMTP settings. Mount the copy instead of alertmanager.yml and mount read-only, service-readable secret files at /run/secrets/smtp_password and /run/secrets/telegram_token. Validate with amtool check-config and test firing and recovery against a staging mailbox and chat before relying on delivery.
 
-## Choosing RPO and RTO
+## Verification
 
-RPO is how much data you can afford to lose (maximum backup age). RTO is how long you can be down (maximum restore time). Set them from the business, then let `restore-test` and `drill` tell you whether you meet them.
-
-## Backing up Guardian itself
-
-State lives in `FLEETGUARD_STATE` (`/var/lib/fleetguard` for root). The `journal/` directory holds snapshots of files changed by fixes; keep it until you are happy with the change.
+Run `python3 -m unittest discover -s tests`. In monitoring run `promtool check rules fleetguard-alerts.yml` and `promtool test rules alerts_test.yml`. Verify the stack on a test host, including /-/ready on ports 9090 and 9093, active targets, dashboard queries, silences and persistence after restart. The demo is single-node. High availability, tenant isolation and enterprise identity federation are outside this configuration.

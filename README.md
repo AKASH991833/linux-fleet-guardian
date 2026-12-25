@@ -1,5 +1,10 @@
 # Linux Fleet Guardian
 
+[Operations guide](docs/OPERATIONS.md) · Access roles, availability reports, forecasting, alert routing and optional exporters.
+
+[InfraPulse live monitoring](docs/INFRAPULSE.md) · Run `python3 -m fleetguard serve --pulse-interval 15` and open http://127.0.0.1:9877/ for read-only health checks, trends and incident guidance.
+
+
 [![CI](https://github.com/AKASH991833/linux-fleet-guardian/actions/workflows/ci.yml/badge.svg)](https://github.com/AKASH991833/linux-fleet-guardian/actions/workflows/ci.yml)
 ![python](https://img.shields.io/badge/python-3.6%2B-blue) ![deps](https://img.shields.io/badge/dependencies-none-brightgreen) ![license](https://img.shields.io/badge/license-MIT-green)
 

@@ -202,8 +202,16 @@ def cmd_serve(args):
     refresher = None
     if args.scan_interval:
         refresher = _make_refresher(args, store)
-    srv = web.serve(store, args.bind, args.port, token=args.token or os.environ.get("FLEETGUARD_TOKEN"),
-                    refresher=refresher, interval=args.scan_interval)
+    from . import pulse, operations
+    if args.pulse_interval and args.pulse_interval < 5:
+        raise ValueError("pulse interval must be at least five seconds")
+    watcher = pulse.monitor(_hosts(args), store, args.pulse_interval) if args.pulse_interval else None
+    token = args.token or os.environ.get("FLEETGUARD_TOKEN")
+    if args.access_file and token:
+        raise ValueError("use only one of --access-file or token")
+    roles = operations.access_file(args.access_file) if args.access_file else None
+    srv = web.serve(store, args.bind, args.port, token=token, roles=roles,
+                    refresher=refresher, interval=args.scan_interval, watcher=watcher, period=args.pulse_interval)
     print("serving on http://%s:%d (state: %s)" % (args.bind, args.port, store.root))
     try:
         srv.serve_forever()
@@ -288,6 +296,8 @@ def build_parser():
     s.add_argument("--port", type=int, default=9877)
     s.add_argument("--token", help="bearer token (required when not binding to loopback)")
     s.add_argument("--scan-interval", type=int, default=0, help="seconds between background scans (0 = serve stored data only)")
+    s.add_argument("--access-file", help="private role token JSON")
+    s.add_argument("--pulse-interval", type=int, default=0, help="health polling seconds (0 off, 5 minimum)")
     s.set_defaults(fn=cmd_serve)
     return p
 

@@ -48,3 +48,62 @@ groups:
         annotations:
           summary: "Configuration drift events in the last hour"
           description: "Open the incident timeline to see which checks changed."
+      - alert: InfraPulseCritical
+        expr: fleetguard_pulse_state == 2
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.host }} critical {{ $labels.check }} {{ $labels.target }}"
+      - alert: InfraPulseWarning
+        expr: fleetguard_pulse_state == 1
+        for: 2m
+        labels: {severity: warning}
+      - alert: InfraPulseUnknown
+        expr: fleetguard_pulse_state == 3
+        for: 5m
+        labels: {severity: warning}
+      - alert: InfraPulseStale
+        expr: fleetguard_pulse_stale == 1
+        for: 1m
+        labels: {severity: warning}
+
+      - alert: InfraPulseDiskForecast
+        expr: |
+          predict_linear(fleetguard_pulse_value{check="disk"}[6h], 86400) >= 100
+          and count_over_time(fleetguard_pulse_value{check="disk"}[6h]) >= 120
+          and fleetguard_pulse_value{check="disk"} > 70
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Disk {{ $labels.target }} on {{ $labels.host }} may fill within 24h"
+      - alert: InfraPulseEscalation
+        expr: fleetguard_pulse_state == 2
+        for: 15m
+        labels: {severity: page}
+      - alert: InfraPulseExporterDown
+        expr: up{job=~"fleetguard|cadvisor|kube-state|snmp|blackbox"} == 0
+        for: 2m
+        labels: {severity: critical}
+      - alert: InfraPulseProbeFailed
+        expr: probe_success{job="blackbox"} == 0
+        for: 2m
+        labels: {severity: critical}
+      - alert: InfraPulseCertificateExpiry
+        expr: probe_ssl_earliest_cert_expiry{job="blackbox"} - time() < 604800
+        for: 5m
+        labels: {severity: warning}
+      - alert: InfraPulsePodNotReady
+        expr: kube_pod_status_phase{job="kube-state",phase=~"Pending|Failed"} == 1
+        for: 10m
+        labels: {severity: warning}
+      - alert: InfraPulseContainerMemory
+        expr: |
+          container_memory_working_set_bytes{job="cadvisor",image!=""}
+          / container_spec_memory_limit_bytes{job="cadvisor",image!=""} > 0.9
+          and container_spec_memory_limit_bytes{job="cadvisor",image!=""} > 0
+        for: 5m
+        labels: {severity: warning}
+      - alert: InfraPulseInterfaceDown
+        expr: ifOperStatus{job="snmp"} == 2 and on(instance,ifIndex) ifAdminStatus{job="snmp"} == 1
+        for: 3m
+        labels: {severity: warning}
