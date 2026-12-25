@@ -48,3 +48,21 @@ groups:
         annotations:
           summary: "Configuration drift events in the last hour"
           description: "Open the incident timeline to see which checks changed."
+      - alert: InfraPulseCritical
+        expr: fleetguard_pulse_state == 2
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.host }} critical {{ $labels.check }} {{ $labels.target }}"
+      - alert: InfraPulseWarning
+        expr: fleetguard_pulse_state == 1
+        for: 2m
+        labels: {severity: warning}
+      - alert: InfraPulseUnknown
+        expr: fleetguard_pulse_state == 3
+        for: 5m
+        labels: {severity: warning}
+      - alert: InfraPulseStale
+        expr: fleetguard_pulse_stale == 1
+        for: 1m
+        labels: {severity: warning}

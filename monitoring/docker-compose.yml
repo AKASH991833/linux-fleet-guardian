@@ -14,7 +14,7 @@ services:
       PYTHONPATH: /app
       PYTHONDONTWRITEBYTECODE: "1"
     command: ["python", "-m", "fleetguard", "serve", "--bind", "0.0.0.0", "--port", "9877",
-              "--token", "demo-token", "--scan-interval", "30"]
+              "--token", "demo-token", "--scan-interval", "30", "--pulse-interval", "15"]
     ports: ["127.0.0.1:9877:9877"]
   prometheus:
     image: prom/prometheus:v2.55.1

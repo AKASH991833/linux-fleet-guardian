@@ -28,3 +28,20 @@ tests:
       - eval_time: 30m
         alertname: FleetGuardianComplianceLow
         exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'fleetguard_pulse_state{host="web",check="disk",target="/var"}'
+        values: '0 2 2 0'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: InfraPulseCritical
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: InfraPulseCritical
+        exp_alerts:
+          - exp_labels: {severity: critical, host: web, check: disk, target: /var}
+            exp_annotations:
+              summary: "web critical disk /var"
+      - eval_time: 3m
+        alertname: InfraPulseCritical
+        exp_alerts: []

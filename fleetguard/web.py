@@ -12,7 +12,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from . import timeline
+from . import timeline, pulse
 from .store import iso
 
 CSS = ("body{font:14px/1.5 system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}"
@@ -83,7 +83,7 @@ def metrics_text(store):
                     for m, v in sorted(rows[-1].items()):
                         if m != "ts":
                             L.append("fleetguard_perf%s %s" % (lbl(host=fn[:-6], metric=m), v))
-    return "\n".join(L) + "\n"
+    return "\n".join(L) + "\n" + pulse.metrics(store)
 
 
 def dashboard_html(store):
@@ -110,17 +110,17 @@ def dashboard_html(store):
     ev = ["<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
         iso(e["ts"]), html.escape(e["host"]), html.escape(e["kind"]), html.escape(e["message"])) for e in events]
     return ("<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-            "<meta http-equiv=refresh content=60><title>Linux Fleet Guardian</title><style>%s</style></head><body>"
+            "<meta http-equiv=refresh content=15><title>Linux Fleet Guardian</title><style>%s</style></head><body>"
             "<header><h1>Linux Fleet Guardian</h1></header><main>"
-            "<div class=cards><div class=card><div>Hosts</div><div class=big>%d</div></div>"
+            "<div class=cards><div class=card><div>Audited hosts</div><div class=big>%d</div></div>"
             "<div class=card><div>Average compliance</div><div class='big %s'>%s</div></div>"
             "<div class=card><div>Failing checks</div><div class='big %s'>%d</div></div></div>"
-            "<h2>Hosts</h2><table><tr><th>Host</th><th>Score</th><th>Fail</th><th>Pass</th><th>Reachable</th><th>Last scan</th></tr>%s</table>"
+            "%s<h2>Audited hosts</h2><table><tr><th>Host</th><th>Score</th><th>Fail</th><th>Pass</th><th>Reachable</th><th>Last scan</th></tr>%s</table>"
             "<h2>Failing checks</h2><table><tr><th>Host</th><th>ID</th><th>Severity</th><th>Rule</th><th>Observed</th></tr>%s</table>"
             "<h2>Recent events</h2><table><tr><th>Time (UTC)</th><th>Host</th><th>Kind</th><th>Message</th></tr>%s</table>"
-            "<p><a href=/metrics>/metrics</a> &middot; <a href=/api/status>/api/status</a></p></main></body></html>" % (
+            "<p><a href=/api/pulse>/api/pulse</a> · <a href=/metrics>/metrics</a> &middot; <a href=/api/status>/api/status</a></p></main></body></html>" % (
                 CSS, len(hosts), cls, "n/a" if avg is None else "%s%%" % avg,
-                "bad" if total_fail else "good", total_fail,
+                "bad" if total_fail else "good", total_fail, pulse.panel(store),
                 "".join(rows) or "<tr><td colspan=6>No scans yet. Run: fleetguard scan</td></tr>",
                 "".join(fails) or "<tr><td colspan=5>None</td></tr>",
                 "".join(ev) or "<tr><td colspan=4>No events yet</td></tr>"))
@@ -157,6 +157,8 @@ def make_handler(store, token=None):
             path = self.path.split("?")[0]
             if path == "/":
                 self._send(200, dashboard_html(store), "text/html; charset=utf-8")
+            elif path == "/api/pulse":
+                self._send(200, json.dumps(pulse.states(store)), "application/json")
             elif path == "/metrics":
                 self._send(200, metrics_text(store), "text/plain; version=0.0.4")
             elif path == "/api/status":
@@ -171,17 +173,21 @@ def make_handler(store, token=None):
     return H
 
 
-def serve(store, host="127.0.0.1", port=9877, token=None, refresher=None, interval=0):
+def serve(store, host="127.0.0.1", port=9877, token=None, refresher=None, interval=0, watcher=None, period=0):
     if host not in ("127.0.0.1", "::1", "localhost") and not token:
         raise SystemExit("refusing to bind %s without --token (or FLEETGUARD_TOKEN)" % host)
     srv = HTTPServer((host, port), make_handler(store, token))
-    if refresher and interval > 0:
+    def schedule(refresher, interval, kind):
+        if not refresher or interval <= 0:
+            return
         def loop():
             while True:
                 try:
                     refresher()
                 except Exception as e:  # keep serving even if one scan round fails
-                    store.event("scan", "-", "periodic refresh failed: %s" % e, "high")
+                    store.event(kind, "-", "periodic refresh failed: %s" % e, "high")
                 time.sleep(interval)
         threading.Thread(target=loop, daemon=True).start()
+    schedule(refresher, interval, "scan")
+    schedule(watcher, period, "pulse")
     return srv
