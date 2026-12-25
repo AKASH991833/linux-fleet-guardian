@@ -12,7 +12,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from . import timeline, pulse
+from . import timeline, pulse, operations
 from .store import iso
 
 CSS = ("body{font:14px/1.5 system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}"
@@ -126,7 +126,7 @@ def dashboard_html(store):
                 "".join(ev) or "<tr><td colspan=4>No events yet</td></tr>"))
 
 
-def make_handler(store, token=None):
+def make_handler(store, token=None, roles=None):
     class H(BaseHTTPRequestHandler):
         server_version = "FleetGuardian"
 
@@ -144,17 +144,27 @@ def make_handler(store, token=None):
             self.end_headers()
             self.wfile.write(data)
 
-        def _authorized(self):
-            if not token:
-                return True
-            got = self.headers.get("Authorization", "")
-            return hmac.compare_digest(got, "Bearer " + token)
-
         def do_GET(self):
-            if not self._authorized():
-                self._send(401, "unauthorized\n", "text/plain")
-                return
             path = self.path.split("?")[0]
+            if token or roles:
+                got = self.headers.get("Authorization", "").encode("utf-8")
+                match = None
+                for name, key in (roles or {"operator": token}).items():
+                    if hmac.compare_digest(got, ("Bearer "+key).encode("utf-8")):
+                        match = name
+                if not match:
+                    self._send(401, "unauthorized\n", "text/plain")
+                    return
+                routes = {"viewer": ("/healthz", "/availability", "/availability.csv"),
+                          "scraper": ("/metrics", "/healthz")}
+                if match in routes and path not in routes[match]:
+                    self._send(403, "forbidden\n", "text/plain")
+                    return
+            if path in ("/availability", "/availability.csv"):
+                csv = path.endswith(".csv")
+                self._send(200, operations.report(pulse.states(store), csv),
+                           "text/csv" if csv else "text/html; charset=utf-8")
+                return
             if path == "/":
                 self._send(200, dashboard_html(store), "text/html; charset=utf-8")
             elif path == "/api/pulse":
@@ -173,10 +183,10 @@ def make_handler(store, token=None):
     return H
 
 
-def serve(store, host="127.0.0.1", port=9877, token=None, refresher=None, interval=0, watcher=None, period=0):
-    if host not in ("127.0.0.1", "::1", "localhost") and not token:
+def serve(store, host="127.0.0.1", port=9877, token=None, refresher=None, interval=0, watcher=None, period=0, roles=None):
+    if host not in ("127.0.0.1", "::1", "localhost") and not token and not roles:
         raise SystemExit("refusing to bind %s without --token (or FLEETGUARD_TOKEN)" % host)
-    srv = HTTPServer((host, port), make_handler(store, token))
+    srv = HTTPServer((host, port), make_handler(store, token, roles))
     def schedule(refresher, interval, kind):
         if not refresher or interval <= 0:
             return

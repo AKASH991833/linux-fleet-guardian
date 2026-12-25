@@ -49,6 +49,20 @@ def units(names):
         return dict(available=False, states=states)
 
 
+def counters():
+    try:
+        with open("/proc/net/dev") as f:
+            devices = {}
+            for line in f:
+                name, sep, rest = line.partition(":")
+                if sep and name.strip() != "lo":
+                    fields = rest.split()
+                    devices[name.strip()] = [int(fields[0]), int(fields[8])]
+            return devices
+    except (OSError, IndexError, ValueError):
+        return {}
+
+
 def collect(warn_disk=85, critical_disk=95, paths=("/",), services=()):
     if not 0 <= warn_disk < critical_disk <= 100:
         raise ValueError("expected 0 <= warning < critical <= 100")
@@ -76,7 +90,7 @@ def collect(warn_disk=85, critical_disk=95, paths=("/",), services=()):
         busy = None
     return dict(timestamp=int(time.time()), hostname=os.uname().nodename,
                 load_average=os.getloadavg(), cpu_count=os.cpu_count(), cpu_percent=busy,
-                memory=memory(), disks=disks, services=units(services))
+                network=counters(), memory=memory(), disks=disks, services=units(services))
 
 
 def main():

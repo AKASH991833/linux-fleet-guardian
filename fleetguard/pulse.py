@@ -7,7 +7,7 @@ import re
 import shlex
 import time
 
-from . import collector
+from . import collector, operations
 
 LEVEL = {"ok": 0, "warning": 1, "critical": 2, "unknown": 3}
 GUIDE = {"disk": "df -hT, then du -xhd1 on the affected filesystem",
@@ -41,6 +41,9 @@ def profile(host):
         raise ValueError("invalid service")
     args = ["--path="+p for p in paths] + ["--service="+s for s in names]
     cfg["cmd"] = "python3 -I - " + " ".join(map(shlex.quote, args))
+    cfg["group"] = opts.get("pulse_group", "default")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", cfg["group"]):
+        raise ValueError("invalid host group")
     return cfg
 
 
@@ -101,12 +104,27 @@ def monitor(hosts, store, interval):
             data = json.loads(result.out)
             rows = list(readings(data, cfg))
             rows.append(("collector", "", 1, "ok"))
+            network = data.get("network", {})
+            if not isinstance(network, dict) or any(
+                    not isinstance(pair, list) or len(pair) != 2 or
+                    any(type(n) is not int or n < 0 for n in pair) for pair in network.values()):
+                raise ValueError("invalid network counters")
             failed = data["services"].get("failed", [])[:30]
         except (ValueError, OSError, KeyError, TypeError, AttributeError, OverflowError):
             rows = [("collector", "", 0, "critical")]
+            network = {}
             failed = []
+            for prev in old.get("checks", {}).values():
+                if prev["kind"] != "collector":
+                    rows.append((prev["kind"], prev["target"], None, "unknown"))
         state, events = update(old, rows, time.time(), cfg["confirm"], expiry)
-        state.update(host=host.name, failed=failed)
+        rates = {}
+        dt = state["ts"]-old.get("ts", 0)
+        for nic, pair in network.items():
+            before = old.get("network", {}).get(nic)
+            if before and 0 < dt <= expiry and all(a >= b for a, b in zip(pair, before)):
+                rates[nic] = [round((a-b)/dt, 2) for a, b in zip(pair, before)]
+        state.update(host=host.name, failed=failed, group=cfg["group"], network=network, rates=rates)
         store.write_json(path, state)
         return host.name, events
 
@@ -137,6 +155,10 @@ def metrics(store):
         lines.append("fleetguard_pulse_stale{%s} %d" % (label, host["stale"]))
         if host["stale"]:
             continue
+        for nic, rates in host.get("rates", {}).items():
+            for side, value in zip(("rx", "tx"), rates):
+                lines.append('fleetguard_network_bytes_per_second{%s,device="%s",direction="%s"} %s' %
+                             (label, escape(nic), side, value))
         for item in host["checks"].values():
             tags = '%s,check="%s",target="%s"' % (label, item["kind"], escape(item["target"]))
             if item["observed"] != item["status"] and item["status"] == "ok":
@@ -162,9 +184,16 @@ def panel(store):
     .ok{color:#52e3bd}.warning,.pending{color:#ffce78}.critical{color:#ff8997}
     .unknown,.stale{color:#bcc5de}.probe svg{width:100%;height:50px;display:block}
     @media(max-width:650px){main{padding:12px}table{display:block;overflow:auto}.card{min-width:0}}
-    </style><h2>InfraPulse · Live checks</h2>"""]
+    </style><h2>InfraPulse · Live checks</h2><p><a href="/availability">Availability report</a> · <a href="/availability.csv">CSV</a></p>"""]
     for h in hosts:
         parts.append('<h3>%s · <span class="stamp">%s</span></h3>' % (escape(h["host"]), iso(h["ts"])))
+        parts.append('<p>Group · %s</p>' % escape(h.get("group", "default")))
+        for note in operations.findings(h):
+            parts.append('<p class="warning">%s</p>' % escape(note))
+        if not h["stale"]:
+            for name, rates in h.get("rates", {}).items():
+                parts.append('<p>%s · RX %.1f KiB/s · TX %.1f KiB/s</p>' %
+                             (escape(name), rates[0]/1024, rates[1]/1024))
         if h["failed"]:
             parts.append("<p>Last failed units · %s</p>" % escape(", ".join(h["failed"])))
         parts.append('<div class="pulse">')
